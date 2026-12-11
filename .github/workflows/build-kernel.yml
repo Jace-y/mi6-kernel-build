@@ -204,6 +204,18 @@ jobs:
       - name: Fetch kernel source
         run: bash scripts/source.sh
 
+      - name: Install custom defconfig
+        run: |
+          cfg="${KERNEL_CONFIG:-}"
+          [ -n "$cfg" ] || exit 0
+          src="config/$(basename "$cfg")"
+          [ -f "$src" ] || { echo "no bundled defconfig at $src; using kernel tree default"; exit 0; }
+          dest="${WORKSPACE}/android-kernel/arch/${ARCH:-arm64}/configs/${cfg}"
+          mkdir -p "$(dirname "$dest")"
+          cp "$src" "$dest"
+          echo "installed $src -> $dest"
+          wc -l "$dest"
+
       - name: Install KernelSU
         if: env.KSU_VARIANT != 'none'
         run: bash scripts/kernelsu.sh
