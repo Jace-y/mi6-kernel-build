@@ -152,4 +152,42 @@ patch("fs/read_write.c", do_rw)
 patch("fs/stat.c", do_stat)
 patch("kernel/reboot.c", do_reboot)
 patch("drivers/input/input.c", do_input)
-print("[*] KSU-Next manual hooks done")
+
+# ---- vendor fix: stub out msm_sensor_match_vcm_id (CONFIG_MACH_MI vendor code
+#      references vcm_id_info which is absent from this trimmed source tree) ----
+def do_vcm_stub(lines):
+    if any("vendor vcm_id_info struct absent" in x for x in lines):
+        return  # already stubbed
+    start = None
+    for i, l in enumerate(lines):
+        if l.strip() == "#ifdef CONFIG_MACH_MI" and i + 1 < len(lines) \
+           and lines[i+1].lstrip().startswith("int msm_sensor_match_vcm_id("):
+            start = i
+            break
+    if start is None:
+        print("[=] msmsensor vcm stub: anchor not found, skipping")
+        return
+    func_start = start + 1
+    end = None
+    for j in range(func_start, len(lines)):
+        if lines[j].rstrip("\n") == "}":
+            for k in range(j+1, min(j+4, len(lines))):
+                if lines[k].strip() == "#endif":
+                    end = k
+                    break
+            break
+    if end is None:
+        raise RuntimeError("vcm function end not found")
+    new = [
+        "#ifdef CONFIG_MACH_MI\n",
+        "int msm_sensor_match_vcm_id(struct msm_sensor_ctrl_t *s_ctrl)\n",
+        "{\n",
+        "\t/* stub: vendor vcm_id_info struct absent in trimmed source */\n",
+        "\treturn 0;\n",
+        "}\n",
+        "#endif\n",
+    ]
+    lines[start:end+1] = new
+
+patch("drivers/media/platform/msm/camera_v2/sensor/msm_sensor.c", do_vcm_stub)
+print("[*] KSU-Next manual hooks + vendor vcm stub done")
